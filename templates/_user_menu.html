@@ -1,0 +1,9 @@
+{% if current_user %}
+<div class="d-flex align-items-center gap-2">
+  <span class="text-muted small">{{ current_user.email }}</span>
+  <a href="/credits" class="badge bg-warning text-dark text-decoration-none">{{ current_user.credits }} קרדיטים</a>
+  <form action="/logout" method="post" class="d-inline m-0">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">התנתק</button>
+  </form>
+</div>
+{% endif %}

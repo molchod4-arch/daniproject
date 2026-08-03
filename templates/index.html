@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מחשבון תמחור כתב סת"ם</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap" rel="stylesheet">
+<link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+<style>
+  #letters-table input { min-width: 70px; }
+</style>
+</head>
+<body>
+
+<div class="app-header">
+  <div class="container d-flex justify-content-between align-items-end">
+    <div>
+      <h1 class="h3 mb-1">מחשבון תמחור כתב סת"ם</h1>
+      <p class="lede mb-0">כלי עזר שקוף לתמחור לפי מדדי עקביות גיאומטריים</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <a href="/history" class="btn btn-outline-secondary btn-sm">היסטוריית איכות →</a>
+      {% include "_user_menu.html" %}
+    </div>
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="alert alert-warning">
+    <strong>הכלי אינו פוסק הלכה.</strong> ה"ממצאים" שהוא מפיק הם אינדיקציה
+    גיאומטרית בלבד, לפי ספים הניתנים להחלפה - לא קביעה סופית של כשרות.
+    כל החלטה הלכתית חייבת להיבדק ולהיות מאושרת על ידי סופר/רב מוסמך.
+  </div>
+
+  {% if scan_error %}
+  <div class="alert alert-danger">{{ scan_error }}</div>
+  {% endif %}
+
+  {% if extract_error %}
+  <div class="alert alert-danger">{{ extract_error }}</div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-body">
+      <h2 class="h5 card-title mb-1">ניתוח כללי מתמונה (מומלץ)</h2>
+      <p class="text-muted small">
+        העלה תמונה של עמוד - תקבל מיד ציוני עקביות על כל העמוד יחד,
+        בלי לתייג אף אות בנפרד. אזורים שצולמו לא ברור מספיק, וגם
+        מקומות עם חשד לאותיות נוגעות, יסומנו בנפרד לבדיקה חזותית.
+      </p>
+      <form action="/scan" method="post" enctype="multipart/form-data">
+        <div class="mb-3">
+          <input class="form-control" type="file" name="scan_image" accept="image/*" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">תווית לסריקה (רשות - למשל שם הסופר/המסמך)</label>
+          <input class="form-control" type="text" name="scan_label" placeholder="לדוגמה: מגילת אסתר - יוסי כהן">
+          <div class="form-text">נשמר בהיסטוריית האיכות כדי לסנן/לזהות לאורך זמן. אפשר להשאיר ריק.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">תעריף בסיס ליחידה</label>
+          <input class="form-control" type="number" step="any" name="base_rate" value="100">
+        </div>
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" name="block_on_critical" id="scan_block_on_critical" checked>
+          <label class="form-check-label" for="scan_block_on_critical">
+            לחסום תמחור אם יש אזור לא ברור או חשד לאותיות נוגעות
+          </label>
+        </div>
+        <div class="row g-2 mb-3">
+          {% for tier in default_tiers %}
+          <div class="col-md-4">
+            <div class="input-group">
+              <span class="input-group-text">{{ tier.label }} (≥{{ tier.min_score }})</span>
+              <input class="form-control" type="number" step="any"
+                     name="multiplier_{{ loop.index0 }}" value="{{ tier.multiplier }}">
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg w-100">נתח ותמחר את כל התמונה</button>
+      </form>
+    </div>
+  </div>
+
+  <p class="text-center text-muted small">— רוצה גם לתייג כל אות בנפרד (למשל לבדיקות הלכתיות ספציפיות ל-ה/ק/צ)? —</p>
+
+  <div class="card">
+    <div class="card-body">
+      <form action="/extract" method="post" enctype="multipart/form-data" class="d-flex gap-2">
+        <input class="form-control" type="file" name="letters_image" accept="image/*" required>
+        <button type="submit" class="btn btn-outline-secondary text-nowrap">זיהוי מפורט עם תיוג אותיות</button>
+      </form>
+    </div>
+  </div>
+
+  <p class="text-center text-muted small">— או המשך בהזנה ידנית למטה —</p>
+
+  <form action="/analyze" method="post" enctype="multipart/form-data">
+
+    <div class="card">
+      <div class="card-body">
+        <h2 class="h5 card-title mb-3">מדידות אותיות</h2>
+        <p class="text-muted small">לחץ על תא "אות" בטבלה, ואז על האות המתאימה בלוח - זה ימלא וידלג לשורה הבאה. אפשר גם פשוט להקליד.</p>
+        <div id="letter-palette" class="letter-palette"></div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle" id="letters-table">
+            <thead>
+              <tr>
+                <th>אות</th><th>שורה</th><th>מיקום בשורה</th>
+                <th>גובה</th><th>רוחב</th><th>עובי קו</th><th>קו בסיס</th>
+                <th>מרווח רגל (ה/ק)</th><th>מרווח ראש (צ)</th><th>מרווח שכן שמאלי</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><input class="form-control form-control-sm" type="text" name="letter" maxlength="1"></td>
+                <td><input class="form-control form-control-sm" type="number" name="line"></td>
+                <td><input class="form-control form-control-sm" type="number" name="index_in_line"></td>
+                <td><input class="form-control form-control-sm" type="number" step="any" name="height"></td>
+                <td><input class="form-control form-control-sm" type="number" step="any" name="width"></td>
+                <td><input class="form-control form-control-sm" type="number" step="any" name="stroke_width"></td>
+                <td><input class="form-control form-control-sm" type="number" step="any" name="baseline_y"></td>
+                <td><input class="form-control form-control-sm" type="number" step="any" name="leg_gap"></td>
+                <td><input class="form-control form-control-sm" type="number" step="any" name="head_gap"></td>
+                <td><input class="form-control form-control-sm" type="number" step="any" name="left_neighbor_gap"></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)">מחק</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="addRow()">+ הוסף שורת אות</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <h2 class="h5 card-title mb-3">תעריף</h2>
+
+        <div class="mb-3">
+          <label class="form-label">תעריף בסיס לאות</label>
+          <input class="form-control" type="number" step="any" name="base_rate" value="100" required>
+        </div>
+
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" name="block_on_critical" id="block_on_critical" checked>
+          <label class="form-check-label" for="block_on_critical">
+            לחסום תמחור אם יש בעיה הלכתית מאושרת (לא רק חשד)
+          </label>
+        </div>
+
+        <label class="form-label text-muted small">
+          מכפילי דרגות איכות (ברירת מחדל 1.0 - החלף לפי מה שסוכם בפועל)
+        </label>
+        <div class="row g-2">
+          {% for tier in default_tiers %}
+          <div class="col-md-4">
+            <div class="input-group">
+              <span class="input-group-text">{{ tier.label }} (≥{{ tier.min_score }})</span>
+              <input class="form-control" type="number" step="any"
+                     name="multiplier_{{ loop.index0 }}" value="{{ tier.multiplier }}">
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <h2 class="h5 card-title mb-1">תמונה לצירוף לתוצאה (אופציונלי, שונה מהזיהוי האוטומטי למעלה)</h2>
+        <p class="text-muted small">רק תוצג לצד התוצאה לעיון - לא מנותחת ולא משפיעה על התמחור.</p>
+        <input class="form-control" type="file" name="reference_image" accept="image/*">
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-lg w-100">נתח ותמחר</button>
+  </form>
+
+</div>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

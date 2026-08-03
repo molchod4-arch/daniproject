@@ -1,0 +1,237 @@
+:root {
+  --parchment: #f7f1e3;
+  --paper: #fffdf8;
+  --ink: #2b2118;
+  --ink-soft: #6b5d49;
+  --accent: #7a3b2e;
+  --accent-dark: #5c2b21;
+  --accent-soft: #c98b6c;
+  --gold: #a9812f;
+  --gold-soft: #f1e2b8;
+  --border: #e6d9bd;
+  --danger: #a23b3b;
+  --danger-bg: #f7e3e0;
+  --warn-bg: #faefd0;
+}
+
+body {
+  background: var(--parchment);
+  color: var(--ink);
+  font-family: 'Assistant', 'Segoe UI', sans-serif;
+  line-height: 1.65;
+}
+
+h1, h2, .brand-font {
+  font-family: 'Frank Ruhl Libre', 'Assistant', serif;
+  color: var(--ink);
+}
+
+.app-header {
+  background: var(--paper);
+  border-bottom: 3px solid var(--gold);
+  padding: 2.5rem 0 2rem;
+  margin-bottom: 2.5rem;
+}
+
+.app-header h1 {
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.app-header .lede {
+  color: var(--ink-soft);
+  font-size: 1.05rem;
+}
+
+.container {
+  max-width: 960px;
+}
+
+.alert-warning {
+  background: var(--warn-bg);
+  border: 1px solid var(--gold-soft);
+  color: var(--ink);
+  border-radius: .9rem;
+}
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: 0 6px 18px rgba(122, 59, 46, .07);
+  margin-bottom: 1.75rem;
+}
+
+.card-body {
+  padding: 1.75rem;
+}
+
+.card-title {
+  font-family: 'Frank Ruhl Libre', serif;
+  font-weight: 600;
+  color: var(--accent-dark);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: .75rem;
+  margin-bottom: 1.25rem !important;
+}
+
+.form-label, label {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.form-control, .input-group-text {
+  border-color: var(--border);
+  border-radius: .6rem;
+}
+
+.form-control:focus {
+  border-color: var(--accent-soft);
+  box-shadow: 0 0 0 .2rem rgba(122, 59, 46, .12);
+}
+
+.table {
+  --bs-table-bg: transparent;
+}
+
+.table thead th {
+  background: var(--gold-soft);
+  color: var(--accent-dark);
+  border-bottom: none;
+  font-weight: 600;
+  white-space: nowrap;
+  font-size: .85rem;
+}
+
+.table-striped > tbody > tr:nth-of-type(odd) > * {
+  background-color: rgba(169, 129, 47, .06);
+}
+
+.btn {
+  border-radius: .6rem;
+  font-weight: 500;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.btn-primary:hover {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.btn-outline-secondary {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+
+.btn-outline-secondary:hover {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #fff;
+}
+
+.btn-outline-danger:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.btn-outline-light {
+  border-color: var(--border);
+  color: var(--accent-dark);
+}
+
+.btn-outline-light:hover {
+  background: var(--gold-soft);
+  color: var(--accent-dark);
+}
+
+.text-muted {
+  color: var(--ink-soft) !important;
+}
+
+/* Result page */
+tr.confirmed td { background: var(--danger-bg) !important; }
+tr.suspected td { background: var(--warn-bg) !important; }
+
+.badge {
+  font-weight: 500;
+  padding: .45em .8em;
+  border-radius: 999px;
+}
+
+.bg-danger { background-color: var(--danger) !important; }
+.bg-warning { background-color: var(--gold) !important; color: #fff !important; }
+
+.alert-danger {
+  background: var(--danger-bg);
+  border: 1px solid #e3b8b3;
+  color: var(--danger);
+  border-radius: .9rem;
+}
+
+.alert-success {
+  background: #eef3e3;
+  border: 1px solid #cddcb0;
+  color: #3f5c1f;
+  border-radius: .9rem;
+}
+
+.alert-secondary {
+  background: #f0ede6;
+  border: 1px solid var(--border);
+  color: var(--ink-soft);
+  border-radius: .9rem;
+}
+
+img.reference {
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+}
+
+.letter-palette {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold);
+  border-radius: .75rem;
+  padding: .6rem;
+  margin-bottom: 1rem;
+}
+
+.letter-btn {
+  font-family: 'Frank Ruhl Libre', serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  min-width: 2.4rem;
+  padding: .3rem .2rem;
+  border: 1px solid var(--gold);
+  border-radius: .5rem;
+  background: var(--paper);
+  color: var(--accent-dark);
+  cursor: pointer;
+}
+
+.letter-btn:hover {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.suggested-letter {
+  font-style: italic;
+  color: var(--ink-soft) !important;
+  background: var(--warn-bg) !important;
+}
+
+.suggested-letter:focus {
+  font-style: normal;
+  color: var(--ink) !important;
+  background: #fff !important;
+}

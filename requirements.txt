@@ -1,0 +1,7 @@
+flask
+pytest
+opencv-python-headless
+numpy
+Pillow
+gunicorn
+requests
