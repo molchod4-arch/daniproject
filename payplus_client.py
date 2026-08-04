@@ -5,17 +5,18 @@
 של PayPlus, זה שינוי מקומי בקובץ אחד - לא בכל האפליקציה.
 
 *** חשוב - קרא לפני שימוש עם כסף אמיתי ***
-לא הצלחתי לאמת את הפרטים למטה (כתובות ה-API, שמות השדות המדויקים,
-שיטת חתימת ה-webhook) מול התיעוד הרשמי של PayPlus - התיעוד באתר שלהם
-(Apiary) נטען ב-JavaScript ולא נגיש לכלי החיפוש/משיכה שהיו לי. הערכים
-כאן מבוססים על תבנית נפוצה ב-API-ים דומים ודוגמה שמצאתי, אבל **חובה**:
+הפרטים למטה אומתו מול התיעוד הרשמי הנגיש של PayPlus
+(https://docs.payplus.co.il/reference/post_paymentpages-generatelink
+ו-https://docs.payplus.co.il/reference/validate-requests-received-from-payplus)
+- לא מול דשבורד חשבון אמיתי. עדיין **חובה**:
 1. להתחבר לדשבורד PayPlus שלך (Merchant Center) אחרי פתיחת החשבון,
-   ולוודא מול "Developers"/"API" את כתובות ה-endpoint ושמות השדות.
+   ולוודא שאין הבדל ספציפי לחשבון שלך.
 2. לבדוק עסקה מלאה במצב sandbox (PAYPLUS_SANDBOX=true) לפני שמחברים
    מפתחות אמיתיים.
 3. לתקן את הקבועים/שדות למטה בהתאם - כל הקוד שתלוי בזה מרוכז כאן.
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -68,15 +69,16 @@ def generate_payment_link(amount_ils, description, customer_email, success_url, 
 
     base_url = SANDBOX_BASE_URL if sandbox else PRODUCTION_BASE_URL
 
-    # TODO: לאמת שמות השדות האלה מול דוגמת בקשה אמיתית מהדשבורד.
+    # api-key/secret-key נשלחים ב-headers (לא בגוף הבקשה) - כך מתועד ב-
+    # https://docs.payplus.co.il/reference/post_paymentpages-generatelink
+    headers = {"api-key": api_key, "secret-key": secret_key}
     payload = {
-        "api_key": api_key,
-        "secret_key": secret_key,
         "payment_page_uid": payment_page_uid,
         "charge_method": 1,  # חיוב רגיל (לא טוקן/הוראת קבע)
         "amount": round(float(amount_ils), 2),
         "currency_code": "ILS",
         "sendEmailApproval": True,
+        "sendEmailFailure": False,
         "customer": {"email": customer_email},
         "items": [{"name": description, "quantity": 1, "price": round(float(amount_ils), 2)}],
         "refURL_success": success_url,
@@ -85,7 +87,7 @@ def generate_payment_link(amount_ils, description, customer_email, success_url, 
     }
 
     try:
-        response = requests.post(f"{base_url}{GENERATE_LINK_PATH}", json=payload, timeout=15)
+        response = requests.post(f"{base_url}{GENERATE_LINK_PATH}", json=payload, headers=headers, timeout=15)
         response.raise_for_status()
         data = response.json()
     except requests.RequestException as exc:
@@ -97,26 +99,28 @@ def generate_payment_link(amount_ils, description, customer_email, success_url, 
     return link
 
 
-def verify_and_parse_webhook(raw_body, signature_header):
+def verify_and_parse_webhook(raw_body, signature_header, user_agent_header=None):
     """
     מאמת את חתימת ה-webhook (HMAC-SHA256 עם secret_key על גוף הבקשה
-    הגולמי) ומחזיר את הנתונים המפוענחים אם תקין. זורק
-    PayPlusSignatureError אם החתימה לא תואמת - **אסור** לזכות קרדיטים
-    על בקשה עם חתימה לא תקינה, כדי שלא יהיה אפשר לזייף "תשלום הצליח".
-
-    TODO: לוודא מול הדשבורד את שם ה-header/שדה המדויק של החתימה, ואת
-    שיטת החישוב המדויקת (יש ספקים שחותמים על הגוף הגולמי, ויש שחותמים
-    על שרשור שדות ספציפי - כרגע מניח את הגרסה הפשוטה: HMAC-SHA256 על
-    כל גוף הבקשה הגולמי).
+    הגולמי, מקודד ב-Base64 - כך מתועד ב-
+    https://docs.payplus.co.il/reference/validate-requests-received-from-payplus)
+    ומחזיר את הנתונים המפוענחים אם תקין. זורק PayPlusSignatureError אם
+    החתימה לא תואמת - **אסור** לזכות קרדיטים על בקשה עם חתימה לא
+    תקינה, כדי שלא יהיה אפשר לזייף "תשלום הצליח".
     """
     _, secret_key, _, _ = _config()
     if not secret_key:
         raise PayPlusError("PAYPLUS_SECRET_KEY לא מוגדר - לא ניתן לאמת webhook.")
 
+    if user_agent_header != "PayPlus":
+        raise PayPlusSignatureError(f"user-agent לא תואם PayPlus (התקבל: {user_agent_header!r}).")
+
     if not signature_header:
         raise PayPlusSignatureError("בקשת webhook הגיעה בלי חתימה.")
 
-    expected = hmac.new(secret_key.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    expected = base64.b64encode(
+        hmac.new(secret_key.encode("utf-8"), raw_body, hashlib.sha256).digest()
+    ).decode("ascii")
     if not hmac.compare_digest(expected, signature_header):
         raise PayPlusSignatureError("חתימת webhook לא תואמת - הבקשה נדחתה.")
 

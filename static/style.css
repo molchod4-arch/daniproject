@@ -1,65 +1,85 @@
 :root {
-  --parchment: #f7f1e3;
-  --paper: #fffdf8;
-  --ink: #2b2118;
-  --ink-soft: #6b5d49;
-  --accent: #7a3b2e;
-  --accent-dark: #5c2b21;
-  --accent-soft: #c98b6c;
-  --gold: #a9812f;
-  --gold-soft: #f1e2b8;
-  --border: #e6d9bd;
-  --danger: #a23b3b;
-  --danger-bg: #f7e3e0;
-  --warn-bg: #faefd0;
+  --bg: #f4f5f7;
+  --paper: #ffffff;
+  --ink: #171a21;
+  --ink-soft: #667085;
+  --accent: #4338ca;
+  --accent-dark: #322a92;
+  --accent-soft: #a5b4fc;
+  --accent-bg: #eef0fd;
+  --gold: #d97706;
+  --gold-soft: #fef3c7;
+  --border: #e5e7eb;
+  --danger: #dc2626;
+  --danger-bg: #fee2e2;
+  --danger-border: #fecaca;
+  --warn-bg: #fef3c7;
+  --success: #059669;
+  --success-bg: #ecfdf5;
+  --success-border: #a7f3d0;
+  --radius: .75rem;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
+  --shadow-md: 0 4px 12px rgba(16, 24, 40, .06), 0 2px 4px rgba(16, 24, 40, .04);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
-  background: var(--parchment);
+  background: var(--bg);
   color: var(--ink);
   font-family: 'Assistant', 'Segoe UI', sans-serif;
   line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
 }
 
 h1, h2, .brand-font {
   font-family: 'Frank Ruhl Libre', 'Assistant', serif;
   color: var(--ink);
+  letter-spacing: -.01em;
 }
 
 .app-header {
   background: var(--paper);
-  border-bottom: 3px solid var(--gold);
-  padding: 2.5rem 0 2rem;
-  margin-bottom: 2.5rem;
+  border-bottom: 1px solid var(--border);
+  padding: 1.6rem 0;
+  margin-bottom: 2rem;
+  box-shadow: var(--shadow);
 }
 
 .app-header h1 {
   font-weight: 700;
-  letter-spacing: .02em;
+  font-size: 1.4rem;
+  letter-spacing: 0;
 }
 
 .app-header .lede {
   color: var(--ink-soft);
-  font-size: 1.05rem;
+  font-size: .95rem;
 }
 
 .container {
   max-width: 960px;
 }
 
+.alert {
+  border-radius: var(--radius);
+  border-width: 1px;
+}
+
 .alert-warning {
   background: var(--warn-bg);
-  border: 1px solid var(--gold-soft);
-  color: var(--ink);
-  border-radius: .9rem;
+  border-color: #fde68a;
+  color: #92400e;
 }
 
 .card {
   background: var(--paper);
   border: 1px solid var(--border);
-  border-radius: 1rem;
-  box-shadow: 0 6px 18px rgba(122, 59, 46, .07);
-  margin-bottom: 1.75rem;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin-bottom: 1.5rem;
 }
 
 .card-body {
@@ -67,27 +87,35 @@ h1, h2, .brand-font {
 }
 
 .card-title {
-  font-family: 'Frank Ruhl Libre', serif;
-  font-weight: 600;
-  color: var(--accent-dark);
-  border-bottom: 1px solid var(--border);
-  padding-bottom: .75rem;
-  margin-bottom: 1.25rem !important;
+  font-family: 'Assistant', sans-serif;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--ink);
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-bottom: 1.1rem !important;
 }
 
 .form-label, label {
   color: var(--ink-soft);
   font-weight: 500;
+  font-size: .92rem;
 }
 
 .form-control, .input-group-text {
   border-color: var(--border);
-  border-radius: .6rem;
+  border-radius: .5rem;
 }
 
 .form-control:focus {
   border-color: var(--accent-soft);
-  box-shadow: 0 0 0 .2rem rgba(122, 59, 46, .12);
+  box-shadow: 0 0 0 .2rem var(--accent-bg);
+}
+
+.input-group-text {
+  background: var(--bg);
+  color: var(--ink-soft);
+  font-size: .85rem;
 }
 
 .table {
@@ -95,21 +123,28 @@ h1, h2, .brand-font {
 }
 
 .table thead th {
-  background: var(--gold-soft);
-  color: var(--accent-dark);
-  border-bottom: none;
+  background: var(--bg);
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--border);
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .03em;
   white-space: nowrap;
-  font-size: .85rem;
+  font-size: .72rem;
 }
 
 .table-striped > tbody > tr:nth-of-type(odd) > * {
-  background-color: rgba(169, 129, 47, .06);
+  background-color: rgba(16, 24, 40, .015);
 }
 
 .btn {
-  border-radius: .6rem;
-  font-weight: 500;
+  border-radius: .5rem;
+  font-weight: 600;
+  padding: .5rem 1.1rem;
+}
+
+.btn-lg {
+  padding: .75rem 1.4rem;
 }
 
 .btn-primary {
@@ -123,14 +158,15 @@ h1, h2, .brand-font {
 }
 
 .btn-outline-secondary {
-  color: var(--gold);
-  border-color: var(--gold);
+  color: var(--ink-soft);
+  border-color: var(--border);
+  background: var(--paper);
 }
 
 .btn-outline-secondary:hover {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: #fff;
+  background: var(--bg);
+  border-color: var(--ink-soft);
+  color: var(--ink);
 }
 
 .btn-outline-danger:hover {
@@ -140,12 +176,12 @@ h1, h2, .brand-font {
 
 .btn-outline-light {
   border-color: var(--border);
-  color: var(--accent-dark);
+  color: var(--ink);
 }
 
 .btn-outline-light:hover {
-  background: var(--gold-soft);
-  color: var(--accent-dark);
+  background: var(--bg);
+  color: var(--ink);
 }
 
 .text-muted {
@@ -157,9 +193,10 @@ tr.confirmed td { background: var(--danger-bg) !important; }
 tr.suspected td { background: var(--warn-bg) !important; }
 
 .badge {
-  font-weight: 500;
-  padding: .45em .8em;
+  font-weight: 600;
+  padding: .4em .8em;
   border-radius: 999px;
+  font-size: .78rem;
 }
 
 .bg-danger { background-color: var(--danger) !important; }
@@ -167,23 +204,20 @@ tr.suspected td { background: var(--warn-bg) !important; }
 
 .alert-danger {
   background: var(--danger-bg);
-  border: 1px solid #e3b8b3;
+  border-color: var(--danger-border);
   color: var(--danger);
-  border-radius: .9rem;
 }
 
 .alert-success {
-  background: #eef3e3;
-  border: 1px solid #cddcb0;
-  color: #3f5c1f;
-  border-radius: .9rem;
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success);
 }
 
 .alert-secondary {
-  background: #f0ede6;
-  border: 1px solid var(--border);
+  background: var(--bg);
+  border-color: var(--border);
   color: var(--ink-soft);
-  border-radius: .9rem;
 }
 
 img.reference {
@@ -198,11 +232,12 @@ img.reference {
   display: flex;
   flex-wrap: wrap;
   gap: .4rem;
-  background: var(--gold-soft);
-  border: 1px solid var(--gold);
-  border-radius: .75rem;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: .6rem;
   margin-bottom: 1rem;
+  box-shadow: var(--shadow);
 }
 
 .letter-btn {
@@ -211,10 +246,10 @@ img.reference {
   font-weight: 600;
   min-width: 2.4rem;
   padding: .3rem .2rem;
-  border: 1px solid var(--gold);
+  border: 1px solid var(--border);
   border-radius: .5rem;
   background: var(--paper);
-  color: var(--accent-dark);
+  color: var(--ink);
   cursor: pointer;
 }
 

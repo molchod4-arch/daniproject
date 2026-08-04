@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import io
@@ -142,11 +143,11 @@ def test_webhook_credits_account_with_valid_signature(tmp_path, monkeypatch):
         "status": "success",
         "more_info": json.dumps({"user_id": user["id"], "package_id": "pack_50"}),
     }).encode("utf-8")
-    signature = hmac.new(b"webhook-test-secret", body, hashlib.sha256).hexdigest()
+    signature = base64.b64encode(hmac.new(b"webhook-test-secret", body, hashlib.sha256).digest()).decode("ascii")
 
     resp = client.post(
         "/credits/callback", data=body, content_type="application/json",
-        headers={"hash": signature},
+        headers={"hash": signature, "User-Agent": "PayPlus"},
     )
 
     assert resp.status_code == 200

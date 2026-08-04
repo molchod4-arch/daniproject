@@ -576,8 +576,9 @@ def credits_callback():
     # אסור לזכות קרדיטים בלי אימות חתימה תקין (ראה payplus_client).
     raw_body = request.get_data()
     signature = request.headers.get("hash") or request.form.get("hash")
+    user_agent = request.headers.get("User-Agent")
     try:
-        payload = payplus_client.verify_and_parse_webhook(raw_body, signature)
+        payload = payplus_client.verify_and_parse_webhook(raw_body, signature, user_agent)
     except payplus_client.PayPlusSignatureError:
         return "invalid signature", 400
     except payplus_client.PayPlusError as exc:

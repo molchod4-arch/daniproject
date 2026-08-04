@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import json
@@ -12,7 +13,7 @@ import payplus_client
 
 
 def _sign(secret, body_bytes):
-    return hmac.new(secret.encode("utf-8"), body_bytes, hashlib.sha256).hexdigest()
+    return base64.b64encode(hmac.new(secret.encode("utf-8"), body_bytes, hashlib.sha256).digest()).decode("ascii")
 
 
 def test_is_configured_false_without_env(monkeypatch):
@@ -36,7 +37,7 @@ def test_verify_webhook_accepts_valid_signature(monkeypatch):
     body = json.dumps({"more_info": "{}", "status": "success"}).encode("utf-8")
     signature = _sign("topsecret", body)
 
-    result = payplus_client.verify_and_parse_webhook(body, signature)
+    result = payplus_client.verify_and_parse_webhook(body, signature, "PayPlus")
 
     assert result["status"] == "success"
 
@@ -46,7 +47,7 @@ def test_verify_webhook_rejects_invalid_signature(monkeypatch):
     body = json.dumps({"more_info": "{}"}).encode("utf-8")
 
     with pytest.raises(payplus_client.PayPlusSignatureError):
-        payplus_client.verify_and_parse_webhook(body, "not-the-real-signature")
+        payplus_client.verify_and_parse_webhook(body, "not-the-real-signature", "PayPlus")
 
 
 def test_verify_webhook_rejects_missing_signature(monkeypatch):
@@ -54,7 +55,16 @@ def test_verify_webhook_rejects_missing_signature(monkeypatch):
     body = json.dumps({"more_info": "{}"}).encode("utf-8")
 
     with pytest.raises(payplus_client.PayPlusSignatureError):
-        payplus_client.verify_and_parse_webhook(body, None)
+        payplus_client.verify_and_parse_webhook(body, None, "PayPlus")
+
+
+def test_verify_webhook_rejects_wrong_user_agent(monkeypatch):
+    monkeypatch.setenv("PAYPLUS_SECRET_KEY", "topsecret")
+    body = json.dumps({"more_info": "{}"}).encode("utf-8")
+    signature = _sign("topsecret", body)
+
+    with pytest.raises(payplus_client.PayPlusSignatureError):
+        payplus_client.verify_and_parse_webhook(body, signature, "curl/8.0")
 
 
 def test_generate_payment_link_raises_when_not_configured(monkeypatch):
