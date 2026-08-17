@@ -87,6 +87,10 @@ FRAGMENT_MAX_HEIGHT_RATIO = 0.85  # שני רכיבים "שלמים" (גובה �
                                    # זה - רק אם לפחות אחד נמוך משמעותית (כנראה שבר, לא אות שלמה)
 NOISE_HEIGHT_RATIO = 0.15  # אחרי מיזוג שברים, רכיב נמוך מזה * גובה חציוני = רעש
 
+INK_MARK_CONTAINMENT_MARGIN = 0.15  # שוליים יחסיים לגודל האות המארחת - רכיב "רעש" קטן
+                                     # שנופל בתוך התיבה המכווצת הזו (לא רק נוגע בשוליים)
+                                     # נחשד ככתם דיו בחלל האות, לא רעש חיצוני
+
 RAW_FLAT_NOISE_ASPECT_RATIO = 2.5  # רכיב גולמי שרוחב/גובה שלו מעל זה - נמוך ורחב, לא כמו שבר-אות
 RAW_FLAT_NOISE_HEIGHT_RATIO = 0.5  # וגם נמוך מזה * הגובה החציוני הגולמי - פס רעש/גבול, לא תג/נקודה
 
@@ -102,17 +106,28 @@ MIN_SPLIT_PIECE_HEIGHT_RATIO = 0.5  # פלח מפיצול watershed נמוך מ�
                                      # לתת-אזור זעיר), לא אות אמיתית - דוחים את הפיצול כולו
 
 
-def _binarize(image_bgr):
-    """
-    בינריזציה אדפטיבית (סף מקומי, לא סף גלובלי אחיד לכל התמונה) -
-    Otsu (סף גלובלי) נכשל קשות על תמונות אמיתיות עם רקע לא אחיד
-    (טקסטורה, תאורה לא שווה, צל) - במקרה קיצוני אחד שנבדק, Otsu סימן
-    47% מהתמונה כ"דיו" (התמזגות של כל העמוד לרכיב ענק אחד), ואילו סף
-    אדפטיבי סימן ~8% - קרוב למצופה מטקסט אמיתי. גודל החלון מותאם לגובה
-    התמונה כך שזה עובד גם ברזולוציות שונות.
-    """
-    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
-    block_size = int(np.clip(round(gray.shape[0] / 100), 15, 51))
+TEXTURE_FLOOD_MIN_HEIGHT = 8  # רכיב נמוך מזה (בפיקסלים) אחרי הבינריזציה/פתיחה הראשונה
+                              # כמעט תמיד גרגר טקסטורה, לא אפילו שבר-אות
+TEXTURE_FLOOD_FRACTION = 0.5  # אם יותר מהחלק הזה מהרכיבים הגולמיים קטנים
+                              # מ-TEXTURE_FLOOD_MIN_HEIGHT - התמונה "מוצפת" בטקסטורה
+                              # (למשל צילום קלף אמיתי עם מרקם עור, לא סריקה נקייה) -
+                              # מריצים בינריזציה שנייה עם חלון גדול יותר וטשטוש קל
+TEXTURE_PASS_BLOCK_SIZE = 25  # חלון בינריזציה למעבר-הטקסטורה - גדול מברירת המחדל כדי
+                              # שגרגר עדין לא ייחשב "קצה" בפני עצמו, אבל לא גדול מדי -
+                              # חלון ענק (נבדק: 51) "בולע" גם רווחים אמיתיים בין אותיות
+                              # סמוכות ומאחד מילים/שורות שלמות לרכיב אחד - נבדק חזותית
+                              # מול תמונת קלף אמיתית שהניעה את הפיצ'ר הזה.
+TEXTURE_PASS_BILATERAL_D = 9        # קוטר שכנות לפילטר הבילטרלי (ראה למטה)
+TEXTURE_PASS_BILATERAL_SIGMA = 75   # sigmaColor=sigmaSpace - עוצמת ההחלקה
+
+
+def _adaptive_binary(gray, block_size, denoise=False):
+    if denoise:
+        # פילטר בילטרלי (לא טשטוש גאוסי רגיל) - משמר קצוות חדים (קווי דיו)
+        # תוך דיכוי תנודות עדינות (מרקם קלף) - נבדק חזותית מול טשטוש גאוסי
+        # רגיל, ששיטח גם את קצוות האותיות עצמן ותרם למיזוגים שגויים בין
+        # אותיות סמוכות.
+        gray = cv2.bilateralFilter(gray, TEXTURE_PASS_BILATERAL_D, TEXTURE_PASS_BILATERAL_SIGMA, TEXTURE_PASS_BILATERAL_SIGMA)
     if block_size % 2 == 0:
         block_size += 1
     binary = cv2.adaptiveThreshold(
@@ -125,6 +140,51 @@ def _binarize(image_bgr):
     # שובר אותיות דקות. 3x3 הוא שיווי המשקל שנבדק חזותית ועבד.
     kernel = np.ones((3, 3), np.uint8)
     return cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
+
+
+def _binarize(image_bgr):
+    """
+    בינריזציה אדפטיבית (סף מקומי, לא סף גלובלי אחיד לכל התמונה) -
+    Otsu (סף גלובלי) נכשל קשות על תמונות אמיתיות עם רקע לא אחיד
+    (טקסטורה, תאורה לא שווה, צל) - במקרה קיצוני אחד שנבדק, Otsu סימן
+    47% מהתמונה כ"דיו" (התמזגות של כל העמוד לרכיב ענק אחד), ואילו סף
+    אדפטיבי סימן ~8% - קרוב למצופה מטקסט אמיתי. גודל החלון מותאם לגובה
+    התמונה כך שזה עובד גם ברזולוציות שונות.
+
+    מעבר שני, רק כשצריך: בצילום אמיתי של קלף (טקסטורת עור, תאורה לא
+    אחידה, זווית מצלמה) חלון הבינריזציה הרגיל - שמחושב יחסית לגובה
+    התמונה בפיקסלים - יכול להיות קטן מדי ביחס לגודל האותיות בפועל,
+    וכל גרגר עור נחשב "קצה" בפני עצמו. התוצאה: מאות רכיבי-רעש זעירים
+    (נבדק על צילום אמיתי - 2721 רכיבים גולמיים, 79% מהם נמוכים מ-8
+    פיקסלים, לעומת מאות בודדות של אותיות אמיתיות שהיו צריכות להיות שם).
+    מזהים את המצב הזה (רוב הרכיבים הגולמיים זעירים) ומריצים בינריזציה
+    שנייה עם חלון גדול יותר + החלקה בילטרלית - זה מדכא את הטקסטורה
+    העדינה ומשאיר את קווי הדיו (עבים יותר) שלמים. לא מריצים את זה
+    כברירת מחדל על כל תמונה כי גם החלון המוגדל הזה, על תמונה נקייה
+    (כמו סריקה טובה או תמונות הבדיקה הסינתטיות), עלול לגרום למיזוגים
+    שגויים בין אותיות קרובות - עדיף לשמור על ההתנהגות הרגילה כשאין
+    סימן שהיא נכשלת.
+
+    *** מגבלה ידועה, לא נפתרה במלואה ***: גם המעבר השני עדיין נוטה
+    למזג אותיות סמוכות בתוך אותה מילה (לא רק לדכא טקסטורה) בצילומים
+    אמיתיים עם רווחים צרים בין אותיות - שיפור משמעותי ביחס למצב
+    הקודם (הצפת-רעש), אבל עדיין לא מפריד כל אות בנפרד באמינות גבוהה
+    על תמונות כאלה. לשיפור נוסף נדרשת עבודה ייעודית על שלב הפרדת
+    האותיות עצמו (watershed/_attempt_split_wide_boxes), לא רק על
+    הבינריזציה.
+    """
+    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+    block_size = int(np.clip(round(gray.shape[0] / 100), 15, 51))
+    binary = _adaptive_binary(gray, block_size)
+
+    num_labels, _, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
+    raw_heights = stats[1:, 3]
+    if len(raw_heights) > 0:
+        small_fraction = float(np.mean(raw_heights < TEXTURE_FLOOD_MIN_HEIGHT))
+        if small_fraction > TEXTURE_FLOOD_FRACTION:
+            binary = _adaptive_binary(gray, TEXTURE_PASS_BLOCK_SIZE, denoise=True)
+
+    return binary
 
 
 def _raw_components(binary):
@@ -383,6 +443,14 @@ def _equal_width_split_wide_box(b, reference_w):
     (לא watershed, לא שקע צפיפות). נקרא רק כשהרוחב קיצוני מספיק
     (UNEXPLAINED_WIDTH_RATIO) שהניחוש "זו כמה אותיות" עדיף מלהשאיר
     גוש ענק, למרות שאין שום רמז איפה בדיוק הגבול.
+
+    מסומן force_split (כמו _valley_split_wide_box - לצורך תאימות עם
+    extract_candidates, שם זה רק אינדיקציה למשתמש "תבדוק את זה" בזרימת
+    תיוג ידני) *וגם* blind_guess=True - הדגל הזה מבדיל בין "יש עדות
+    פיזית אמיתית לפיצול" (שקע בצפיפות הדיו) לבין "אין שום עדות, רק
+    ניחוש עיוור לפי רוחב" - ראה השימוש ב-analyze_page, ששם ההבדל הזה
+    כן משנה: ניחוש עיוור *לא* אמור להיספר כחשד לבעיה הלכתית (אין לו
+    שום בסיס בפיקסלים בפועל), רק כתרומה למספר הצורות/לסטטיסטיקת איכות.
     """
     x, y, w, h = b["bbox"]
     mask = b["mask"]
@@ -400,6 +468,7 @@ def _equal_width_split_wide_box(b, reference_w):
         if cropped is None:
             continue
         cropped["force_split"] = True
+        cropped["blind_guess"] = True
         result.append(cropped)
 
     return result if len(result) >= 2 else [b]
@@ -436,8 +505,26 @@ def _attempt_split_wide_boxes(boxes, page_median_h):
     result = []
     for b in boxes:
         x, y, w, h = b["bbox"]
+
+        # גובה-ייחוס לאות *בודדת* - גם לשער ("האם בכלל לבדוק") וגם
+        # לפיצול עצמו. h העצמי אמין ברוב המקרים (מיזוג אופקי רגיל בין
+        # 2-3 אותיות כמעט לא משנה את הגובה, כך ש-h≈page_median_h ממילא -
+        # אין כאן שינוי התנהגות בפועל), אבל במקרי-קיצון (מיזוג *אנכי*
+        # דרך קמט/כתם בחומר, לא רק בין אותיות סמוכות) h עצמו יכול להיות
+        # פי כמה מגובה אות אמיתית - ואז שימוש בו כ"יחידת מידה" הורס את
+        # הבדיקה כולה: על עמוד אמיתי שנבדק, רכיב ברוחב/גובה 950x621
+        # (621 היה בעצם גובה כל הדף, לא אות) *לא נבדק בכלל* כמועמד-רחב
+        # (950 לא היה "רחב" ביחס ל-621), ואפילו כשכן נבדק - השתמש
+        # ב-h=621 כייחוס הפך פיצול-שקעים שהצליח ל-23 חלקים (עם
+        # page_median_h=32) לכישלון מוחלט (0 חלקים). page_median_h הוא
+        # האומדן האמין ביותר שיש לנו לגודל אות בודדת אמיתית בעמוד הזה -
+        # עדיף עליו כמעט תמיד, גם בשער וגם בפיצול עצמו. זה *לא* סותר את
+        # ההיגיון ב-docstring למעלה (לא משווים רוחב-אות-זו לרוחב אותיות
+        # אחרות - זו עדיין השוואה עצמית, רק עם ייחוס-גובה אמין יותר).
+        letter_h_ref = page_median_h if page_median_h > 0 else h
+
         looks_like_full_letter = page_median_h <= 0 or h >= page_median_h * MIN_HEIGHT_FOR_WIDE_CHECK
-        if h <= 0 or not looks_like_full_letter or w <= h * WIDE_COMPONENT_RATIO:
+        if h <= 0 or not looks_like_full_letter or w <= letter_h_ref * WIDE_COMPONENT_RATIO:
             result.append(b)
             continue
 
@@ -447,7 +534,7 @@ def _attempt_split_wide_boxes(boxes, page_median_h):
         # אות אמיתית - זו לא עדות לפיצול תקין, אלא כשל של watershed עצמו.
         # דוחים את הפיצול כולו ועוברים לשיטה הבאה (שקע צפיפות) במקום
         # לקבל שברי-רעש כאילו הם אותיות.
-        sub_boxes = [sb for sb in sub_boxes if sb[3] >= h * MIN_SPLIT_PIECE_HEIGHT_RATIO]
+        sub_boxes = [sb for sb in sub_boxes if sb[3] >= letter_h_ref * MIN_SPLIT_PIECE_HEIGHT_RATIO]
         if len(sub_boxes) >= 2:
             for sx, sy, sw, sh in sub_boxes:
                 result.append({
@@ -457,13 +544,13 @@ def _attempt_split_wide_boxes(boxes, page_median_h):
                 })
             continue
 
-        valley_result = _valley_split_wide_box(b, h)
+        valley_result = _valley_split_wide_box(b, letter_h_ref)
         if valley_result is not None:
             result.extend(valley_result)
             continue
 
-        if w > h * UNEXPLAINED_ASPECT_RATIO:
-            forced = _equal_width_split_wide_box(b, h)
+        if w > letter_h_ref * UNEXPLAINED_ASPECT_RATIO:
+            forced = _equal_width_split_wide_box(b, letter_h_ref)
             if len(forced) == 1:  # גם החלוקה הגסה נכשלה (קצה קצוות נדיר)
                 forced[0]["suspected_merge"] = True
             result.extend(forced)
@@ -582,17 +669,79 @@ def _decode_image(image_bytes):
     return image_bgr
 
 
+INK_MARK_MAX_HOST_HEIGHT_RATIO = 3.0  # תיבה "מארחת" גבוהה מזה * גובה חציוני היא כנראה
+                                       # מיזוג-יתר (כמה אותיות/מילה שלמה שנדבקו) ולא אות
+                                       # בודדת - לא הגיוני לדווח עליה כ"חלל של אות אחת"
+
+
+def _find_ink_marks_inside_letters(small_boxes, letter_boxes):
+    """
+    בין הרכיבים הקטנים שסוננו כ"רעש" (נמוכים מדי בהשוואה לגובה החציוני
+    - ראה NOISE_HEIGHT_RATIO), מזהה את אלה שנופלים גיאומטרית *בתוך*
+    התיבה התוחמת של אות אחרת (לדוגמה בתוך החלל הפנימי של מ"ם סופית
+    או סמ"ך). בניגוד לרעש רגיל (אבק, מרקם קלף) שמפוזר על פני הדף בלי
+    שום קשר למיקום האותיות, נקודה שנופלת בדיוק בתוך תיבת אות אחרת
+    חשודה ככתם דיו שחודר לחלל האות - ממצא שיכול להיות משמעותי הלכתית
+    (למשל "מוקף גויל"), לא ליקוי צילום טכני. המרחק משולי התיבה
+    (INK_MARK_CONTAINMENT_MARGIN) מוודא שהנקודה באמת בפנים, לא רק
+    נוגעת בקצה החיצוני של האות עצמה. תיבות "מארחות" ענקיות ביחס לגובה
+    החציוני (INK_MARK_MAX_HOST_HEIGHT_RATIO) מדולגות - כנראה תוצר של
+    מיזוג-יתר (כמה אותיות שנדבקו), לא אות בודדת אמיתית. מחזיר לכל היותר
+    ממצא אחד לכל תיבה מארחת (גם אם כמה רכיבי-רעש נופלים באותה תיבה) -
+    כדי לא להציג את אותו קטע-תמונה שוב ושוב בגלריה.
+
+    זו עדיין רק אינדיקציה גיאומטרית לבדיקה חזותית - לא קביעה הלכתית.
+    """
+    if not letter_boxes:
+        return []
+    max_host_h = _robust_height_reference([b["bbox"][3] for b in letter_boxes]) * INK_MARK_MAX_HOST_HEIGHT_RATIO
+
+    marks_by_host = {}
+    for s in small_boxes:
+        sx, sy, sw, sh = s["bbox"]
+        scx, scy = sx + sw / 2.0, sy + sh / 2.0
+        for host in letter_boxes:
+            hx, hy, hw, hh = host["bbox"]
+            if max_host_h and hh > max_host_h:
+                continue
+            margin_x = hw * INK_MARK_CONTAINMENT_MARGIN
+            margin_y = hh * INK_MARK_CONTAINMENT_MARGIN
+            if (hx + margin_x <= scx <= hx + hw - margin_x
+                    and hy + margin_y <= scy <= hy + hh - margin_y):
+                host_key = tuple(host["bbox"])
+                if host_key not in marks_by_host:
+                    marks_by_host[host_key] = {"bbox": list(s["bbox"]), "host_bbox": list(host["bbox"])}
+                break
+    return list(marks_by_host.values())
+
+
 def _detect_letter_boxes(image_bgr):
     """
     צינור הזיהוי המשותף: בינריזציה -> רכיבים קשירים -> מיזוג שברים ->
     סינון רעש יחסי -> ניסיון פיצול רכיבים רחבים (אותיות נוגעות) עם
-    watershed. מחזיר (boxes, median_h, median_w) או ([], 0, 0) אם לא
-    נמצא כלום.
+    watershed. מחזיר (boxes, median_h, median_w, ink_marks) או
+    ([], 0, 0, []) אם לא נמצא כלום. ink_marks - ראה
+    _find_ink_marks_inside_letters.
     """
     binary = _binarize(image_bgr)
     boxes = _raw_components(binary)
     if not boxes:
-        return [], 0.0, 0.0
+        return [], 0.0, 0.0, []
+
+    # כתם דיו זעיר בתוך חלל אות (למשל בתוך מ"ם סופית/סמ"ך) חייב להיבדק
+    # *כאן*, על הרכיבים הקשירים הגולמיים - לפני כל מיזוג. _merge_close_fragments
+    # שלמטה בודק מרווח בין תיבות תוחמות (bbox), ותיבה זעירה שנמצאת בתוך
+    # תחום התיבה של רכיב גדול ממנה תמיד "תיראה" כמרווח 0 ותתמזג פנימה -
+    # כלומר תיעלם כרכיב נפרד עוד לפני שמגיעים לסינון-הרעש הרגיל. לכן
+    # מזהים ומוציאים אותה החוצה מ-boxes כבר עכשיו, לפני שהיא נבלעת.
+    rough_median_h_for_ink = _robust_height_reference([b["bbox"][3] for b in boxes])
+    ink_mark_candidates = [b for b in boxes if b["bbox"][3] < rough_median_h_for_ink * NOISE_HEIGHT_RATIO]
+    host_candidates = [b for b in boxes if b["bbox"][3] >= rough_median_h_for_ink * NOISE_HEIGHT_RATIO]
+    ink_marks = _find_ink_marks_inside_letters(ink_mark_candidates, host_candidates)
+    ink_mark_bboxes = {tuple(m["bbox"]) for m in ink_marks}
+    boxes = [b for b in boxes if tuple(b["bbox"]) not in ink_mark_bboxes]
+    if not boxes:
+        return [], 0.0, 0.0, []
 
     # רצועות שטוחות-קיצוניות (רוחב גדול פי כמה מהגובה, וגם נמוכות מאוד
     # בעצמן) כנראה לא שברי-אות (תג, נקודה) אלא פס רעש/גבול פיזי (למשל
@@ -606,7 +755,7 @@ def _detect_letter_boxes(image_bgr):
                 and b["bbox"][3] <= rough_median_h * RAW_FLAT_NOISE_HEIGHT_RATIO)
     ]
     if not boxes:
-        return [], 0.0, 0.0
+        return [], 0.0, 0.0, []
 
     rough_median_h = _robust_height_reference([b["bbox"][3] for b in boxes])
     boxes = _merge_close_fragments(boxes, rough_median_h)
@@ -623,7 +772,7 @@ def _detect_letter_boxes(image_bgr):
     median_h = _robust_height_reference([b["bbox"][3] for b in boxes])
     boxes = [b for b in boxes if b["bbox"][3] >= median_h * NOISE_HEIGHT_RATIO]
     if not boxes:
-        return [], 0.0, 0.0
+        return [], 0.0, 0.0, []
 
     boxes = _attempt_split_wide_boxes(boxes, median_h)
 
@@ -634,11 +783,11 @@ def _detect_letter_boxes(image_bgr):
     median_h = _robust_height_reference([b["bbox"][3] for b in boxes])
     boxes = [b for b in boxes if b["bbox"][3] >= median_h * NOISE_HEIGHT_RATIO]
     if not boxes:
-        return [], 0.0, 0.0
+        return [], 0.0, 0.0, []
 
     median_h = float(np.median([b["bbox"][3] for b in boxes]))
     median_w = float(np.median([b["bbox"][2] for b in boxes]))
-    return boxes, median_h, median_w
+    return boxes, median_h, median_w, ink_marks
 
 
 def _consistency_score_generic(values):
@@ -683,7 +832,7 @@ def extract_candidates(image_bytes):
     לשימוש פנימי (שרת בלבד), למשל letter_templates.suggest_letter.
     """
     image_bgr = _decode_image(image_bytes)
-    boxes, median_h, median_w = _detect_letter_boxes(image_bgr)
+    boxes, median_h, median_w, _ink_marks = _detect_letter_boxes(image_bgr)
     if not boxes:
         return []
 
@@ -745,6 +894,13 @@ MAX_QUALITY_OUTLIERS_SHOWN = 6  # יותר מדי סימוני-איכות על �
 
 OUTLIER_MAD_THRESHOLD = 3.0  # סטיות MAD מעל זה מהחציון = חריג משמעותי, כנראה סוחב ציון למטה
 QUALITY_BAD_THRESHOLD = 0.75  # תואם את GOOD_THRESHOLD ב-app.py - מתחת לזה מראים חריגים ספציפיים
+
+SEGMENTATION_UNRELIABLE_FRACTION = 0.4  # מעל האחוז הזה של צורות-מפיצול-בכוח (לא
+                                         # רכיבים "נקיים") - נבדק בפועל: 0% על תמונה
+                                         # סינתטית נקייה מול 94% על צילום קלף אמיתי
+                                         # בזווית אלכסונית עם ריווח צפוף - האמינות
+                                         # הכללית של הממצאים הגיאומטריים בעמוד הזה
+                                         # (לא רק החדות) מוטלת בספק
 
 
 def _find_deviation_outliers(values):
@@ -888,7 +1044,7 @@ def analyze_page(image_bytes):
         "height_consistency": float | None,
         "line_consistency": float | None,
         "overall_quality": float | None,
-        "possible_touching": [{"bbox": (x,y,w,h), "crop_png": bytes, "reason": "force_split"|"unsplit"}, ...],
+        "possible_touching": [{"bbox": (x,y,w,h), "crop_png": bytes, "reason": "force_split"|"unsplit"|"ink_blot"}, ...],
         "unclear_regions": [{"line": int, "bbox": (x,y,w,h), "crop_png": bytes, "sharpness_ratio": float}, ...],
         "quality_outliers": [{"bbox": (x,y,w,h), "crop_png": bytes, "reason": "height"|"stroke"|"line"}, ...],
         "lines": [{"line": int, "shape_count": int}, ...],
@@ -896,7 +1052,9 @@ def analyze_page(image_bytes):
     }
     "reason" ב-possible_touching: "force_split" - פוצל בניחוש גס (בלי
     צוואר ברור, ראה _attempt_split_wide_boxes); "unsplit" - נשאר רחב
-    בלי שום פיצול (מקרה קצה נדיר). "sharpness_ratio" ב-unclear_regions:
+    בלי שום פיצול (מקרה קצה נדיר); "ink_blot" - נמצא רכיב קטן (רעש
+    לכאורה) בתוך חלל האות עצמה - חשד לכתם דיו שחודר לתוך האות (ראה
+    _find_ink_marks_inside_letters), לא צורה רחבה. "sharpness_ratio" ב-unclear_regions:
     חדות השורה חלקי החדות החציונית בעמוד (1.0=ממוצע, קרוב ל-0=מטושטש
     מאוד יחסית לשאר העמוד). "quality_outliers": רכיבים/שורה ספציפיים
     שסוחבים את ציון האיכות (לא הכשרות!) למטה - "height"/"stroke" זה
@@ -905,24 +1063,44 @@ def analyze_page(image_bytes):
     "annotated_image_png": התמונה המקורית המלאה עם מלבנים מסומנים
     במיקום המדויק של כל ממצא (אדום=לא ברור, כתום=חשד לאותיות נוגעות,
     כחול=חריג שסוחב ציון איכות) - כדי לראות בהקשר איפה הבעיה בדף עצמו.
+    "segmentation_reliable": bool - False כשאחוז גבוה מדי מהצורות בעמוד
+    הגיעו מניחוש-פיצול (לא זוהו כרכיב שלם מלכתחילה) - ראה
+    SEGMENTATION_UNRELIABLE_FRACTION. זו אינדיקציה *נפרדת* מ-
+    unclear_regions (שבודק חדות צילום): גם צילום חד לגמרי יכול להפיק
+    הפרדה לא אמינה בין אותיות (למשל זווית צילום אלכסונית או ריווח צפוף
+    מאוד בין אותיות) - False כאן אומר שגם קביעות הכשרות וגם ציוני
+    האיכות בדוח הזה פחות אמינים מהרגיל, לא רק "יש מקום ספציפי לבדוק".
     """
     empty_report = {
         "shape_count": 0, "stroke_consistency": None, "height_consistency": None,
         "line_consistency": None, "overall_quality": None,
         "possible_touching": [], "unclear_regions": [], "quality_outliers": [], "lines": [],
-        "annotated_image_png": b"",
+        "annotated_image_png": b"", "segmentation_reliable": True,
     }
 
     image_bgr = _decode_image(image_bytes)
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
 
-    boxes, median_h, median_w = _detect_letter_boxes(image_bgr)
+    boxes, median_h, median_w, ink_marks = _detect_letter_boxes(image_bgr)
     if not boxes:
         return empty_report
 
     heights = [b["bbox"][3] for b in boxes]
     widths = [b["bbox"][2] for b in boxes]
     strokes = [_estimate_stroke_width(b["mask"]) for b in boxes]
+
+    # אינדיקציה עצמאית לאמינות ה*הפרדה* בין אותיות (לא לחדות הצילום -
+    # זה כבר נמדד בנפרד ב-unclear_regions): אחוז הצורות הסופיות שהגיעו
+    # מפיצול-בכוח (auto_split/force_split) מתוך כלל הצורות בעמוד. בעמוד
+    # "נקי" (סריקה טובה, רווחים ברורים בין אותיות) כמעט כל אות מזוהה
+    # כרכיב שלם מלכתחילה - אחוז נמוך. בצילום קשה (זווית אלכסונית, רווחים
+    # צפופים) רוב האותיות מגיעות מניחוש-פיצול - נבדק בפועל: 0% בתמונת
+    # בדיקה נקייה מול 94% בצילום קלף אמיתי בזווית. אחוז גבוה מסמן
+    # שהממצאים הגיאומטריים (כשרות/איכות) פחות אמינים מהרגיל, גם אם
+    # הצילום עצמו חד (unclear_regions לא בהכרח יתפוס את זה).
+    split_derived = sum(1 for b in boxes if b.get("auto_split") or b.get("force_split"))
+    split_derived_fraction = split_derived / len(boxes) if boxes else 0.0
+    segmentation_reliable = split_derived_fraction <= SEGMENTATION_UNRELIABLE_FRACTION
 
     height_consistency = _consistency_score_generic(heights)
     stroke_consistency = _consistency_score_generic(strokes)
@@ -976,10 +1154,16 @@ def analyze_page(image_bytes):
 
     # force_split הוא ניחוש גס (בלי "צוואר" ברור) - שווה סימון לבדיקה
     # חזותית גם אחרי שפוצל, בניגוד ל-auto_split (watershed) שמבוסס על
-    # גבול אמיתי שנמצא ולכן אמין יותר.
+    # גבול אמיתי שנמצא ולכן אמין יותר. blind_guess (תת-מקרה של
+    # force_split - ראה _equal_width_split_wide_box) הוא חלש עוד יותר:
+    # לא נמצא אפילו שקע בצפיפות הדיו, רק ניחוש עיוור לפי רוחב כי הרכיב
+    # קיצוני מדי מלהשאיר שלם. בלי שום עדות פיזית בפועל, לא הגיוני
+    # לספור את זה כ"חשד לבעיה הלכתית" - זה עלול ליצור התרעות שווא
+    # שמבוססות על ניחוש טהור, לא על ממצא בפיקסלים. עדיין נספר בכמות
+    # הצורות/סטטיסטיקת האיכות (boxes) - רק לא ברשימת הכשרות.
     possible_touching = []
     for b in boxes:
-        if b.get("force_split", False):
+        if b.get("force_split", False) and not b.get("blind_guess", False):
             possible_touching.append({
                 "bbox": tuple(b["bbox"]),
                 "crop_png": _crop_png(*b["bbox"], pad=CROP_CONTEXT_PAD, mark_color=ANNOTATION_COLOR_TOUCHING),
@@ -991,6 +1175,18 @@ def analyze_page(image_bytes):
                 "crop_png": _crop_png(*b["bbox"], pad=CROP_CONTEXT_PAD, mark_color=ANNOTATION_COLOR_TOUCHING),
                 "reason": "unsplit",
             })
+
+    # כתם דיו חשוד בתוך חלל אות (ראה _find_ink_marks_inside_letters) -
+    # מסומן על תיבת האות המארחת עצמה (לא רק על הנקודה הזעירה) כדי שיהיה
+    # ברור בגלריה איזו אות לבדוק, ומצטרף לאותה רשימת "כשרות" כמו חשד
+    # לאותיות נוגעות - שני הדברים חשד גיאומטרי לבדיקה חזותית, לא קביעה
+    # הלכתית.
+    for mark in ink_marks:
+        possible_touching.append({
+            "bbox": tuple(mark["host_bbox"]),
+            "crop_png": _crop_png(*mark["host_bbox"], pad=CROP_CONTEXT_PAD, mark_color=ANNOTATION_COLOR_TOUCHING),
+            "reason": "ink_blot",
+        })
 
     # "שורות" עם מעט מדי צורות כנראה שאריות רעש/פסי חומר, לא טקסט
     # אמיתי - משתתפות לא בחישוב החדות החציונית ולא בבדיקת "לא ברור"
@@ -1080,4 +1276,5 @@ def analyze_page(image_bytes):
         "quality_outliers": quality_outliers,
         "lines": lines_summary,
         "annotated_image_png": annotated_png,
+        "segmentation_reliable": segmentation_reliable,
     }

@@ -66,6 +66,14 @@
   </div>
   {% endif %}
 
+  {% if not report.segmentation_reliable %}
+  <div class="alert alert-warning">
+    ⚠ <strong>ההפרדה בין אותיות בתמונה הזו לא אמינה</strong> (הרבה אותיות זוהו רק בניחוש-פיצול, לא כרכיב שלם) -
+    זה קורה בעיקר בצילום בזווית אלכסונית או עם ריווח צפוף מאוד בין אותיות. גם ממצאי הכשרות וגם ציון
+    האיכות בתוצאה הזו פחות אמינים מהרגיל - מומלץ לצלם מחדש בזווית ישרה יותר לפני הסתמכות על התוצאה.
+  </div>
+  {% endif %}
+
   <!-- כשרות - קריטי -->
   <div class="verdict-banner kashrut {{ 'good' if kashrut_ok else 'bad' }}">
     <div class="title">
@@ -90,7 +98,7 @@
       </p>
       <p class="text-muted small mb-2">
         <span style="color:#dc0000;">■</span> אדום = טשטוש (אזור לא ברור לניתוח) &nbsp;
-        <span style="color:#e08a00;">■</span> כתום = כשרות (חשד לאותיות נוגעות) &nbsp;
+        <span style="color:#e08a00;">■</span> כתום = כשרות (חשד לאותיות נוגעות או כתם דיו בתוך אות) &nbsp;
         <span style="color:#005ac8;">■</span> כחול = איכות (גובה/עובי-קו/יישור-שורות - איזה בדיוק כתוב בכיתוב שמתחת לגלריה למטה; שורה מסומנת בקו תחתון ולא במלבן)
       </p>
       <p class="text-muted small mb-2">
@@ -110,18 +118,21 @@
   {% if report.possible_touching %}
   <div class="card">
     <div class="card-body">
-      <h2 class="h5 card-title mb-2">מקומות עם חשד לאותיות נוגעות</h2>
+      <h2 class="h5 card-title mb-2">מקומות עם חשד לבעיה הלכתית</h2>
       <p class="text-muted small">
-        רוחב/צורה חריגים לעומת שאר הצורות בעמוד - כנראה שתי אותיות שנוגעות
-        ומוזגו לצורה אחת. שווה לבדוק חזותית ולהעביר לבדיקת מומחה.
+        שני סוגי חשד גיאומטרי: רוחב/צורה חריגים (כנראה שתי אותיות שנוגעות
+        ומוזגו לצורה אחת), או רכיב זעיר בתוך חלל האות עצמה (כנראה כתם דיו).
+        שווה לבדוק חזותית ולהעביר לבדיקת סופר/רב מוסמך.
       </p>
       <div class="gallery">
         {% for t in report.possible_touching %}
         <figure>
-          <img src="{{ t.crop_data_uri }}" alt="חשד לאותיות נוגעות מספר {{ loop.index }}">
+          <img src="{{ t.crop_data_uri }}" alt="חשד לבעיה הלכתית מספר {{ loop.index }}">
           <figcaption><span class="num">{{ loop.index }}</span>
             {% if t.reason == "force_split" %}
               פוצל בניחוש גס - בדוק
+            {% elif t.reason == "ink_blot" %}
+              חשד לכתם דיו בתוך האות - בדוק
             {% else %}
               לא פוצל בכלל
             {% endif %}

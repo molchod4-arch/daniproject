@@ -11,10 +11,12 @@ from image_analysis import (
     ANNOTATION_COLOR_QUALITY,
     ANNOTATION_COLOR_TOUCHING,
     ANNOTATION_COLOR_UNCLEAR,
+    _attempt_split_wide_boxes,
     _detect_letter_boxes,
     _find_deviation_outliers,
     _robust_height_reference,
     _split_oversized_vertical_group,
+    _valley_split_wide_box,
     analyze_page,
     extract_candidates,
 )
@@ -223,6 +225,82 @@ def test_extract_candidates_auto_splits_touching_letters_with_thin_neck():
     assert all(not c["suspected_merge"] for c in auto_split)
 
 
+def test_valley_split_uses_page_reference_not_own_inflated_height():
+    # רגרסיה: רכיב שהתמזג *אנכית* (למשל דרך קמט/גשר בחומר עצמו, לא רק
+    # אופקית בין אותיות סמוכות) יכול להיות הרבה יותר גבוה מאות אמיתית
+    # בעמוד - נבדק בפועל על תמונה אמיתית: תיבה בגודל 950x621 (שגובהה
+    # 621 היה בעצם גובה כל הדף, לא של אות) לא התפצלה בכלל כשהשתמשו
+    # בגובה שלה-עצמה כייחוס למרווח בין אותיות, אבל התפצלה נכון ל-23
+    # חלקים כשהשתמשו בגובה-אות החציוני האמיתי של העמוד. כאן, גרסה
+    # מוקטנת: 4 "אותיות" צמודות ברוחב טבעי (40px), אבל התיבה עצמה
+    # מרופדת לגובה 200px (מדמה מיזוג אנכי) - שימוש בגובה המרופד כייחוס
+    # שובר את הפיצול לגמרי; שימוש בגובה-אות אמיתי (40) מתקן זאת.
+    letter_h, letter_w, gap = 40, 20, 3
+    n = 4
+    content_w = n * letter_w + (n - 1) * gap
+    mask = np.zeros((200, content_w), dtype=np.uint8)
+    x = 0
+    for _ in range(n):
+        mask[50:50 + letter_h, x:x + letter_w] = 255
+        x += letter_w + gap
+    box = {"bbox": [0, 0, content_w, 200], "mask": mask}
+
+    assert _valley_split_wide_box(box, 200) is None
+    result = _valley_split_wide_box(box, letter_h)
+    assert result is not None
+    assert len(result) == n
+
+
+def test_attempt_split_wide_boxes_passes_page_median_not_own_height():
+    # אותו רגרסיה כמו למעלה, אבל ברמת _attempt_split_wide_boxes עצמה -
+    # מוודא שהחיווט בפועל (לא רק ה-helper הפרטי) מעביר את גובה-הייחוס
+    # הנכון (page_median_h) ולא את הגובה (המנופח) של הרכיב עצמו - גם
+    # בשער ("האם בכלל לבדוק רכיב רחב-כזה") וגם בפיצול עצמו. עם ייחוס
+    # שגוי (h=200) הרכיב לא היה נבדק *בכלל* (לא "רחב" ביחס ל-200) ונשאר
+    # גוש אחד שלם בלי שום פיצול - כאן בודקים רק שזה לא קורה (לא איזו
+    # שיטת-פיצול ספציפית "מנצחת" - זה כבר מכוסה ברמת ה-helper למעלה).
+    letter_h, letter_w, gap = 40, 20, 3
+    n = 4
+    content_w = n * letter_w + (n - 1) * gap
+    mask = np.zeros((200, content_w), dtype=np.uint8)
+    x = 0
+    for _ in range(n):
+        mask[50:50 + letter_h, x:x + letter_w] = 255
+        x += letter_w + gap
+    box = {"bbox": [0, 0, content_w, 200], "mask": mask}
+
+    result = _attempt_split_wide_boxes([box], page_median_h=letter_h)
+
+    assert len(result) > 1
+
+
+def test_analyze_page_marks_segmentation_reliable_on_clean_image():
+    image = _blank_page(width=400)
+    for x in [300, 250, 200, 150, 100, 50]:
+        _draw_letter(image, x=x, y=20, w=20, h=40)
+
+    report = analyze_page(_encode_png(image))
+
+    assert report["segmentation_reliable"] is True
+
+
+def test_analyze_page_marks_segmentation_unreliable_when_mostly_force_split():
+    # רגרסיה: כשרוב הצורות בעמוד הגיעו מניחוש-פיצול (לא זוהו כרכיב שלם
+    # מלכתחילה) - כמו שקורה בפועל בצילום קלף אמיתי בזווית - segmentation_reliable
+    # אמור לרדת ל-False, גם אם כל צורה בודדת "הצליחה" להתפצל למשהו.
+    image = _blank_page(width=500, height=100)
+    # שלוש "מילים" צמודות מאוד (בלי שום רווח אמיתי) - הכל מתמזג לרכיב
+    # רחב אחד ענק, שכולו מגיע רק דרך ניחוש-פיצול.
+    x = 20
+    for _ in range(15):
+        _draw_letter(image, x=x, y=20, w=18, h=40, stroke=3)
+        x += 19  # כמעט בלי רווח
+
+    report = analyze_page(_encode_png(image))
+
+    assert report["segmentation_reliable"] is False
+
+
 def test_analyze_page_uniform_letters_high_quality():
     image = _blank_page(width=400)
     for i, x in enumerate([300, 250, 200, 150, 100, 50]):
@@ -266,6 +344,60 @@ def test_analyze_page_flags_force_split_pieces_as_possible_touching():
     assert all(t["reason"] == "force_split" for t in report["possible_touching"])
     assert len(report["lines"]) == 1
     assert report["lines"][0]["shape_count"] == 5  # 3 רגילות + 2 מהפיצול
+
+
+def test_analyze_page_flags_ink_blot_inside_letter_hollow():
+    # _draw_letter מצייר מתאר (לא מלא) - מדמה אות עם חלל פנימי (כמו
+    # מ"ם סופית/סמ"ך). נקודה זעירה בתוך החלל, רחוקה מהמתאר עצמו,
+    # אמורה להיחשד ככתם דיו בתוך האות - לא רעש רגיל.
+    image = _blank_page(width=400)
+    _draw_letter(image, x=300, y=20, w=20, h=40)
+    _draw_letter(image, x=250, y=20, w=20, h=40)
+    _draw_letter(image, x=200, y=20, w=20, h=40)
+    _draw_letter(image, x=100, y=20, w=30, h=40)
+    cv2.circle(image, (115, 40), 2, (0, 0, 0), thickness=-1)
+
+    report = analyze_page(_encode_png(image))
+
+    ink_blots = [t for t in report["possible_touching"] if t["reason"] == "ink_blot"]
+    assert len(ink_blots) == 1
+    # מסומן על תיבת האות המארחת (מעט רחבה מ-30x40 הנומינלי - עובי הקו
+    # של המתאר עצמו נמדד גם הוא כחלק מהתיבה התוחמת)
+    hx, hy, hw, hh = ink_blots[0]["bbox"]
+    assert 95 <= hx <= 100 and 15 <= hy <= 20 and 30 <= hw <= 40 and 40 <= hh <= 50
+    # הנקודה הזעירה לא נספרת כאות נפרדת בפני עצמה
+    assert report["shape_count"] == 4
+
+
+def test_analyze_page_does_not_flag_ink_blot_outside_any_letter():
+    # רעש קטן שמרוחק מכל אות (למשל אבק/מרקם קלף בשוליים) לא אמור
+    # להיחשד ככתם דיו - הוא לא נופל בתוך תיבת אף אות.
+    image = _blank_page(width=400)
+    _draw_letter(image, x=300, y=20, w=20, h=40)
+    _draw_letter(image, x=250, y=20, w=20, h=40)
+    _draw_letter(image, x=200, y=20, w=20, h=40)
+    _draw_letter(image, x=100, y=20, w=20, h=40)
+    cv2.circle(image, (170, 100), 2, (0, 0, 0), thickness=-1)  # רחוק מכל אות
+
+    report = analyze_page(_encode_png(image))
+
+    assert report["possible_touching"] == []
+    assert report["shape_count"] == 4
+
+
+def test_analyze_page_annotated_image_marks_ink_blot():
+    image = _blank_page(width=400)
+    _draw_letter(image, x=300, y=20, w=20, h=40)
+    _draw_letter(image, x=250, y=20, w=20, h=40)
+    _draw_letter(image, x=200, y=20, w=20, h=40)
+    _draw_letter(image, x=100, y=20, w=30, h=40)
+    cv2.circle(image, (115, 40), 2, (0, 0, 0), thickness=-1)
+
+    report = analyze_page(_encode_png(image))
+
+    annotated = cv2.imdecode(np.frombuffer(report["annotated_image_png"], np.uint8), cv2.IMREAD_COLOR)
+    ink_blot = next(t for t in report["possible_touching"] if t["reason"] == "ink_blot")
+    _assert_color_marked_near(annotated, image, ink_blot["bbox"], ANNOTATION_COLOR_TOUCHING)
 
 
 def test_analyze_page_flags_blurry_line():
@@ -468,7 +600,7 @@ def test_detect_letter_boxes_ignores_flat_border_noise_near_letters():
     _draw_letter(image, x=150, y=20, w=20, h=40)
     cv2.rectangle(image, (40, 64), (170, 67), (0, 0, 0), thickness=-1)
 
-    boxes, median_h, median_w = _detect_letter_boxes(image)
+    boxes, median_h, median_w, _ink_marks = _detect_letter_boxes(image)
 
     assert len(boxes) == 3
     assert max(b["bbox"][3] for b in boxes) <= 50
