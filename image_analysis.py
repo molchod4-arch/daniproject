@@ -893,6 +893,8 @@ MAX_QUALITY_OUTLIERS_SHOWN = 6  # יותר מדי סימוני-איכות על �
                                  # החריגים הכי משמעותיים (לפי מרחק ב-MAD מהחציון), לא את כולם
 
 OUTLIER_MAD_THRESHOLD = 3.0  # סטיות MAD מעל זה מהחציון = חריג משמעותי, כנראה סוחב ציון למטה
+SEVERE_OUTLIER_MAD_THRESHOLD = OUTLIER_MAD_THRESHOLD * 2  # פי 2 מהסף הבסיסי - "severe" לצורך הדגשה חזותית
+                                                           # (מספר אדום) בממשק, לא רק "עבר את סף ההכללה"
 QUALITY_BAD_THRESHOLD = 0.75  # תואם את GOOD_THRESHOLD ב-app.py - מתחת לזה מראים חריגים ספציפיים
 
 SEGMENTATION_UNRELIABLE_FRACTION = 0.4  # מעל האחוז הזה של צורות-מפיצול-בכוח (לא
@@ -1161,6 +1163,12 @@ def analyze_page(image_bytes):
     # לספור את זה כ"חשד לבעיה הלכתית" - זה עלול ליצור התרעות שווא
     # שמבוססות על ניחוש טהור, לא על ממצא בפיקסלים. עדיין נספר בכמות
     # הצורות/סטטיסטיקת האיכות (boxes) - רק לא ברשימת הכשרות.
+    # "severe" (מספר אדום בממשק, לא רק כתום רגיל) - הבחנה בין "יש עדות
+    # ממשית לבעיה" לבין "פוצל בניחוש, יכול להיות אות רחבה תמימה":
+    # force_split (שקע בצפיפות דיו) הוא במפורש ניחוש - לא אדום. unsplit
+    # (לא הצליח להיפצל בכלל, לא watershed ולא שקע ולא אפילו ניחוש גס) -
+    # הצורה החריגה ביותר, בלי שום פתרון - אדום. ink_blot מבוסס עדות
+    # פיקסלית ספציפית (נקודה מבודדת בתוך חלל אות) - אדום.
     possible_touching = []
     for b in boxes:
         if b.get("force_split", False) and not b.get("blind_guess", False):
@@ -1168,12 +1176,14 @@ def analyze_page(image_bytes):
                 "bbox": tuple(b["bbox"]),
                 "crop_png": _crop_png(*b["bbox"], pad=CROP_CONTEXT_PAD, mark_color=ANNOTATION_COLOR_TOUCHING),
                 "reason": "force_split",
+                "severe": False,
             })
         elif b.get("suspected_merge", False):
             possible_touching.append({
                 "bbox": tuple(b["bbox"]),
                 "crop_png": _crop_png(*b["bbox"], pad=CROP_CONTEXT_PAD, mark_color=ANNOTATION_COLOR_TOUCHING),
                 "reason": "unsplit",
+                "severe": True,
             })
 
     # כתם דיו חשוד בתוך חלל אות (ראה _find_ink_marks_inside_letters) -
@@ -1186,6 +1196,7 @@ def analyze_page(image_bytes):
             "bbox": tuple(mark["host_bbox"]),
             "crop_png": _crop_png(*mark["host_bbox"], pad=CROP_CONTEXT_PAD, mark_color=ANNOTATION_COLOR_TOUCHING),
             "reason": "ink_blot",
+            "severe": True,
         })
 
     # "שורות" עם מעט מדי צורות כנראה שאריות רעש/פסי חומר, לא טקסט
@@ -1260,7 +1271,11 @@ def analyze_page(image_bytes):
 
     quality_outliers.sort(key=lambda q: q["_severity"], reverse=True)
     quality_outliers = quality_outliers[:MAX_QUALITY_OUTLIERS_SHOWN]
+    # "severe" - חריגה קיצונית (SEVERE_OUTLIER_MAD_THRESHOLD יחידות MAD מהחציון,
+    # פי 2 מסף ההכללה הבסיסי OUTLIER_MAD_THRESHOLD) - כדי לתת למשתמש רמז חזותי
+    # (מספר אדום) על אילו ממצאים באמת בולטים, לא רק "עברו את הסף המינימלי".
     for q in quality_outliers:
+        q["severe"] = q["_severity"] >= SEVERE_OUTLIER_MAD_THRESHOLD
         del q["_severity"]
 
     annotated_png = _draw_annotated_image(image_bgr, unclear_regions, possible_touching, quality_outliers)

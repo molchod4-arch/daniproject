@@ -14,6 +14,7 @@
   .gallery figcaption { font-size: .8rem; color: var(--ink-soft); margin-top: .25rem; }
   .gallery .num { display: inline-block; min-width: 1.4rem; padding: .05rem .3rem; margin-inline-end: .3rem;
                   border-radius: .3rem; background: var(--accent-dark); color: #fff; font-weight: 700; font-size: .75rem; }
+  .gallery .num.severe { background: var(--danger); }
 
   .verdict-banner { border-radius: 1rem; padding: 1.5rem; text-align: center; margin-bottom: 1rem; }
   .verdict-banner.good { background: var(--success-bg); border: 1px solid var(--success-border); color: var(--success); }
@@ -134,7 +135,7 @@
         {% for t in report.possible_touching %}
         <figure>
           <img src="{{ t.crop_data_uri }}" alt="{{ 'מקום לא ודאי מספר ' ~ loop.index if not report.segmentation_reliable else 'חשד לבעיה הלכתית מספר ' ~ loop.index }}">
-          <figcaption><span class="num">{{ loop.index }}</span>
+          <figcaption><span class="num {{ 'severe' if t.severe and report.segmentation_reliable else '' }}">{{ loop.index }}</span>
             {% if t.reason == "force_split" %}
               פוצל בניחוש גס - בדוק
             {% elif t.reason == "ink_blot" %}
@@ -218,7 +219,7 @@
         {% for q in report.quality_outliers %}
         <figure>
           <img src="{{ q.crop_data_uri }}" alt="חריג איכות מספר {{ loop.index }}">
-          <figcaption><span class="num">{{ loop.index }}</span>
+          <figcaption><span class="num {{ 'severe' if q.severe and report.segmentation_reliable else '' }}">{{ loop.index }}</span>
             {% if q.reason == "height" %}
               גובה חריג לעומת שאר האותיות
             {% elif q.reason == "stroke" %}
