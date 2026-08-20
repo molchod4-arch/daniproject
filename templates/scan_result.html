@@ -135,7 +135,7 @@
         {% for t in report.possible_touching %}
         <figure>
           <img src="{{ t.crop_data_uri }}" alt="{{ 'מקום לא ודאי מספר ' ~ loop.index if not report.segmentation_reliable else 'חשד לבעיה הלכתית מספר ' ~ loop.index }}">
-          <figcaption><span class="num {{ 'severe' if t.severe and report.segmentation_reliable else '' }}">{{ loop.index }}</span>
+          <figcaption><span class="num {{ 'severe' if t.severe else '' }}">{{ loop.index }}</span>
             {% if t.reason == "force_split" %}
               פוצל בניחוש גס - בדוק
             {% elif t.reason == "ink_blot" %}
@@ -219,7 +219,7 @@
         {% for q in report.quality_outliers %}
         <figure>
           <img src="{{ q.crop_data_uri }}" alt="חריג איכות מספר {{ loop.index }}">
-          <figcaption><span class="num {{ 'severe' if q.severe and report.segmentation_reliable else '' }}">{{ loop.index }}</span>
+          <figcaption><span class="num {{ 'severe' if q.severe else '' }}">{{ loop.index }}</span>
             {% if q.reason == "height" %}
               גובה חריג לעומת שאר האותיות
             {% elif q.reason == "stroke" %}
