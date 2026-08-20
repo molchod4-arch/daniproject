@@ -133,7 +133,7 @@
       <div class="gallery">
         {% for t in report.possible_touching %}
         <figure>
-          <img src="{{ t.crop_data_uri }}" alt="חשד לבעיה הלכתית מספר {{ loop.index }}">
+          <img src="{{ t.crop_data_uri }}" alt="{{ 'מקום לא ודאי מספר ' ~ loop.index if not report.segmentation_reliable else 'חשד לבעיה הלכתית מספר ' ~ loop.index }}">
           <figcaption><span class="num">{{ loop.index }}</span>
             {% if t.reason == "force_split" %}
               פוצל בניחוש גס - בדוק
