@@ -66,26 +66,25 @@
   </div>
   {% endif %}
 
-  {% if not report.segmentation_reliable %}
-  <div class="alert alert-warning">
-    ⚠ <strong>ההפרדה בין אותיות בתמונה הזו לא אמינה</strong> (הרבה אותיות זוהו רק בניחוש-פיצול, לא כרכיב שלם) -
-    זה קורה בעיקר בצילום בזווית אלכסונית או עם ריווח צפוף מאוד בין אותיות. גם ממצאי הכשרות וגם ציון
-    האיכות בתוצאה הזו פחות אמינים מהרגיל - מומלץ לצלם מחדש בזווית ישרה יותר לפני הסתמכות על התוצאה.
-  </div>
-  {% endif %}
-
-  <!-- כשרות - קריטי -->
-  <div class="verdict-banner kashrut {{ 'good' if kashrut_ok else 'bad' }}">
+  <!-- כשרות - קריטי (כולל מצב "לא ניתן לקבוע" כשההפרדה בין אותיות לא אמינה - ראה report.segmentation_reliable) -->
+  <div class="verdict-banner kashrut {{ 'unknown' if not report.segmentation_reliable else ('good' if kashrut_ok else 'bad') }}">
     <div class="title">
-      {% if kashrut_ok %}
+      {% if not report.segmentation_reliable %}
+        ? לא ניתן לקבוע באמינות - ההפרדה בין אותיות בתמונה הזו לא אמינה מספיק
+      {% elif kashrut_ok %}
         ✓ לא נמצא חשד לבעיה הלכתית
       {% else %}
         ✗ נמצא חשד לבעיה הלכתית - {{ report.possible_touching|length }} מקומות
       {% endif %}
     </div>
     <div class="caveat">
+      {% if not report.segmentation_reliable %}
+      הממצאים למטה (אם יש) מבוססים על הפרדה לא אמינה בין אותיות - הם עלולים להיות שגויים.
+      לא מומלץ להסתמך עליהם - צלם מחדש בזווית ישרה יותר.
+      {% else %}
       זו אינדיקציה גיאומטרית בלבד (חשד לאותיות נוגעות) - <strong>לא פסיקת הלכה</strong>.
       כל קביעה סופית לגבי כשרות חייבת להיבדק ולהיות מאושרת על ידי סופר/רב מוסמך.
+      {% endif %}
     </div>
   </div>
 
@@ -118,11 +117,18 @@
   {% if report.possible_touching %}
   <div class="card">
     <div class="card-body">
-      <h2 class="h5 card-title mb-2">מקומות עם חשד לבעיה הלכתית</h2>
+      <h2 class="h5 card-title mb-2">
+        {{ "מקומות שהאלגוריתם לא היה בטוח לגביהם" if not report.segmentation_reliable else "מקומות עם חשד לבעיה הלכתית" }}
+      </h2>
       <p class="text-muted small">
+        {% if not report.segmentation_reliable %}
+        <strong>ההפרדה בין אותיות בתמונה הזו לא אמינה (ראה למעלה)</strong> - הרשימה הזו מוצגת
+        לשקיפות בלבד, לא כממצא. רוב הפריטים כאן כנראה תוצר של ניחוש-פיצול שגוי, לא בעיה אמיתית בכתב.
+        {% else %}
         שני סוגי חשד גיאומטרי: רוחב/צורה חריגים (כנראה שתי אותיות שנוגעות
         ומוזגו לצורה אחת), או רכיב זעיר בתוך חלל האות עצמה (כנראה כתם דיו).
         שווה לבדוק חזותית ולהעביר לבדיקת סופר/רב מוסמך.
+        {% endif %}
       </p>
       <div class="gallery">
         {% for t in report.possible_touching %}
@@ -147,17 +153,24 @@
   <hr class="my-4">
 
   <!-- איכות - לא קריטי -->
-  <div class="verdict-banner {{ 'good' if quality_ok else ('unknown' if quality_verdict is none else 'bad') }}">
+  <div class="verdict-banner {{ 'unknown' if not report.segmentation_reliable else ('good' if quality_ok else ('unknown' if quality_verdict is none else 'bad')) }}">
     <div class="title">
-      {% if quality_verdict is none %}
+      {% if not report.segmentation_reliable %}
+        ? לא ניתן לקבוע באמינות - ההפרדה בין אותיות בתמונה הזו לא אמינה מספיק
+      {% elif quality_verdict is none %}
         אין מספיק נתונים לציון איכות
       {% else %}
         איכות: {{ quality_verdict }}
       {% endif %}
     </div>
     <div class="caveat">
+      {% if not report.segmentation_reliable %}
+      הציון והחריגים למטה מבוססים על אותה הפרדה לא אמינה - רוב הפריטים כנראה לא ליקוי אמיתי, רק
+      תוצר של פיצול שגוי בין אותיות. לא מומלץ להסתמך על זה.
+      {% else %}
       עקביות/אסתטיקה של הכתב - <strong>לא קשור לכשרות</strong>. כתב יכול להיות כשר לגמרי
       גם עם ציון איכות נמוך, וההפך.
+      {% endif %}
     </div>
   </div>
 
@@ -189,10 +202,17 @@
   {% if report.quality_outliers %}
   <div class="card">
     <div class="card-body">
-      <h2 class="h5 card-title mb-2">איפה בדיוק כדאי להשתפר</h2>
+      <h2 class="h5 card-title mb-2">
+        {{ "מקומות שהאלגוריתם לא היה בטוח לגביהם" if not report.segmentation_reliable else "איפה בדיוק כדאי להשתפר" }}
+      </h2>
       <p class="text-muted small">
+        {% if not report.segmentation_reliable %}
+        <strong>ההפרדה בין אותיות בתמונה הזו לא אמינה (ראה למעלה)</strong> - הרשימה הזו מוצגת
+        לשקיפות בלבד, לא כממצא. רוב הפריטים כאן כנראה תוצר של פיצול שגוי, לא חוסר אחידות אמיתי.
+        {% else %}
         המקומות הספציפיים שהכי סוחבים את ציון האיכות למטה - לא בעיה
         הלכתית, רק חוסר אחידות שאפשר לשפר.
+        {% endif %}
       </p>
       <div class="gallery">
         {% for q in report.quality_outliers %}
