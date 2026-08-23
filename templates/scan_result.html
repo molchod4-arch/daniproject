@@ -93,22 +93,15 @@
   <div class="card">
     <div class="card-body">
       <h2 class="h5 card-title mb-2">התמונה עם סימון מיקומי הבעיה</h2>
+      {% if report.possible_touching or report.unclear_regions or report.quality_outliers %}
       <p class="text-muted small mb-2">
-        שלושה צבעים בלבד - התאמה ל-3 הדברים שמוסברים למעלה (כשרות/איכות/אמינות):
+        <span style="color:#dc0000;">■</span> טשטוש &nbsp;
+        <span style="color:#e08a00;">■</span> כשרות &nbsp;
+        <span style="color:#005ac8;">■</span> איכות &nbsp;-
+        המספר ליד כל סימון מתאים למספר באותה גלריה למטה.
       </p>
-      <p class="text-muted small mb-2">
-        <span style="color:#dc0000;">■</span> אדום = טשטוש (אזור לא ברור לניתוח) &nbsp;
-        <span style="color:#e08a00;">■</span> כתום = כשרות (חשד לאותיות נוגעות או כתם דיו בתוך אות) &nbsp;
-        <span style="color:#005ac8;">■</span> כחול = איכות (גובה/עובי-קו/יישור-שורות - איזה בדיוק כתוב בכיתוב שמתחת לגלריה למטה; שורה מסומנת בקו תחתון ולא במלבן)
-      </p>
-      <p class="text-muted small mb-2">
-        ליד כל סימון על התמונה יש מספר קטן - אותו מספר מופיע ליד ההסבר הספציפי בגלריה המתאימה שמתחת (לפי קטגוריה: כשרות/איכות/אמינות, כל אחת ממוספרת בנפרד).
-      </p>
-      <p class="text-muted small mb-2">
-        מוצגים על התמונה רק עד {{ MAX_QUALITY_OUTLIERS_SHOWN }} חריגי-האיכות המשמעותיים ביותר, לא כולם - כדי שהתמונה לא תתמלא בסימונים. הרשימה המלאה תמיד זמינה בטבלה "פירוט לפי שורה" ובפירוט האיכות שמתחת.
-      </p>
-      {% if not (report.possible_touching or report.unclear_regions or report.quality_outliers) %}
-      <p class="text-muted small">לא נמצאו ממצאים לסימון - התמונה מוצגת כפי שהיא.</p>
+      {% else %}
+      <p class="text-muted small mb-2">לא נמצאו ממצאים לסימון - התמונה מוצגת כפי שהיא.</p>
       {% endif %}
       <img src="{{ annotated_image_uri }}" alt="התמונה עם סימון מיקומי הבעיות" class="img-fluid rounded" style="border:1px solid var(--border);">
     </div>
@@ -123,11 +116,8 @@
       </h2>
       <p class="text-muted small">
         {% if not report.segmentation_reliable %}
-        <strong>ההפרדה בין אותיות בתמונה הזו לא אמינה (ראה למעלה)</strong> - הרשימה הזו מוצגת
-        לשקיפות בלבד, לא כממצא. רוב הפריטים כאן כנראה תוצר של ניחוש-פיצול שגוי, לא בעיה אמיתית בכתב.
+        לשקיפות בלבד (ראה אזהרה למעלה) - רוב הפריטים כאן כנראה לא ממצא אמיתי.
         {% else %}
-        שני סוגי חשד גיאומטרי: רוחב/צורה חריגים (כנראה שתי אותיות שנוגעות
-        ומוזגו לצורה אחת), או רכיב זעיר בתוך חלל האות עצמה (כנראה כתם דיו).
         שווה לבדוק חזותית ולהעביר לבדיקת סופר/רב מוסמך.
         {% endif %}
       </p>
@@ -190,12 +180,25 @@
 
       <details class="tech mt-3">
         <summary>פרטים מספריים (למי שרוצה)</summary>
-        <p class="mb-0 mt-2">
+        <p class="mb-2 mt-2">
           ציון כולל: {{ report.overall_quality if report.overall_quality is not none else "—" }} |
           עקביות גובה: {{ report.height_consistency if report.height_consistency is not none else "—" }} |
           עקביות עובי קו: {{ report.stroke_consistency if report.stroke_consistency is not none else "—" }} |
           יישור שורות: {{ report.line_consistency if report.line_consistency is not none else "—" }}
         </p>
+        {% if report.lines %}
+        <p class="text-muted small mb-1">כמה צורות זוהו בכל שורה (שורה עם הרבה פחות צורות משכנותיה - כנראה אותיות שעדיין נוגעות/התמזגו שם):</p>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>שורה</th><th>מס' צורות שזוהו</th></tr></thead>
+            <tbody>
+              {% for l in report.lines %}
+              <tr><td>{{ l.line }}</td><td>{{ l.shape_count }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
       </details>
     </div>
   </div>
@@ -208,11 +211,9 @@
       </h2>
       <p class="text-muted small">
         {% if not report.segmentation_reliable %}
-        <strong>ההפרדה בין אותיות בתמונה הזו לא אמינה (ראה למעלה)</strong> - הרשימה הזו מוצגת
-        לשקיפות בלבד, לא כממצא. רוב הפריטים כאן כנראה תוצר של פיצול שגוי, לא חוסר אחידות אמיתי.
+        לשקיפות בלבד (ראה אזהרה למעלה) - רוב הפריטים כאן כנראה לא ליקוי אמיתי.
         {% else %}
-        המקומות הספציפיים שהכי סוחבים את ציון האיכות למטה - לא בעיה
-        הלכתית, רק חוסר אחידות שאפשר לשפר.
+        המקומות הספציפיים שהכי סוחבים את ציון האיכות למטה.
         {% endif %}
       </p>
       <div class="gallery">
@@ -230,28 +231,6 @@
           </figcaption>
         </figure>
         {% endfor %}
-      </div>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if report.lines %}
-  <div class="card">
-    <div class="card-body">
-      <h2 class="h5 card-title mb-2">פירוט לפי שורה</h2>
-      <p class="text-muted small">
-        כמה צורות זוהו בכל שורה - שורה עם הרבה פחות צורות משכנותיה
-        עשויה להצביע על אותיות שעדיין נוגעות/התמזגו שם.
-      </p>
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead><tr><th>שורה</th><th>מס' צורות שזוהו</th></tr></thead>
-          <tbody>
-            {% for l in report.lines %}
-            <tr><td>{{ l.line }}</td><td>{{ l.shape_count }}</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
       </div>
     </div>
   </div>
