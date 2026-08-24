@@ -77,7 +77,7 @@
         </div>
         <div class="row g-2 mb-3">
           {% for tier in default_tiers %}
-          <div class="col-md-4">
+          <div class="col-md-3">
             <div class="input-group">
               <span class="input-group-text">{{ tier.label }} (≥{{ tier.min_score }})</span>
               <input class="form-control" type="number" step="any"
@@ -163,7 +163,7 @@
         </label>
         <div class="row g-2">
           {% for tier in default_tiers %}
-          <div class="col-md-4">
+          <div class="col-md-3">
             <div class="input-group">
               <span class="input-group-text">{{ tier.label }} (≥{{ tier.min_score }})</span>
               <input class="form-control" type="number" step="any"
