@@ -274,6 +274,16 @@ def index():
     return render_template("index.html", default_tiers=DEFAULT_TIERS)
 
 
+@app.route("/terms", methods=["GET"])
+def terms():
+    return render_template("terms.html")
+
+
+@app.route("/privacy", methods=["GET"])
+def privacy():
+    return render_template("privacy.html")
+
+
 @app.route("/extract", methods=["POST"])
 @_login_required
 def extract():
